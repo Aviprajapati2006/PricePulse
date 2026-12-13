@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PricePulse — Intelligent Product Price Monitor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans">
+
+  <!-- Top Navbar -->
+  <nav class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-block w-3 h-3 rounded-full bg-emerald-400"></span>
+        <span class="font-bold text-lg tracking-tight">PricePulse</span>
+        <span class="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded">FastAPI + Gemini AI</span>
+        <span class="hidden sm:inline-block text-xs bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 px-2.5 py-0.5 rounded-full">
+          Built by Avi Prajapati
+        </span>
+      </div>
+      <div id="nav-actions" class="hidden flex items-center gap-3">
+        <span id="user-badge" class="text-xs text-slate-400"></span>
+        <button onclick="triggerCollectNow()" id="collect-btn"
+          class="text-xs bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded font-medium transition">
+          Run Price Collector Now
+        </button>
+        <button onclick="logout()"
+          class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded text-slate-300 transition">
+          Logout
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Auth View -->
+  <main id="auth-view" class="max-w-md w-full mx-auto my-auto py-12 px-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+      <h1 class="text-2xl font-bold mb-1">Welcome to PricePulse</h1>
+      <p class="text-sm text-slate-400 mb-6">Track product prices over time, get target-drop alerts, and analyze trends with Gemini AI.</p>
+
+      <!-- 1-Click Recruiter Demo Button -->
+      <button onclick="demoLogin()" id="demo-btn"
+        class="w-full py-2.5 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition mb-4 shadow">
+        1-Click Recruiter Demo Login (Pre-Loaded 10-Day Data)
+      </button>
+
+      <div class="relative my-4 text-center">
+        <hr class="border-slate-800" />
+        <span class="bg-slate-900 px-2 text-xs text-slate-500 relative -top-2.5">or sign in with email</span>
+      </div>
+
+      <form onsubmit="handleAuth(event)" class="space-y-3">
+        <input id="email-input" type="email" required placeholder="you@example.com"
+          class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm focus:outline-none focus:border-indigo-500" />
+        <input id="password-input" type="password" required minlength="6" placeholder="Password (min 6 chars)"
+          class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm focus:outline-none focus:border-indigo-500" />
+        <div class="flex gap-2 pt-1">
+          <button type="submit" onclick="authMode='login'"
+            class="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition">
+            Login
+          </button>
+          <button type="submit" onclick="authMode='register'"
+            class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-medium transition">
+            Register
+          </button>
+        </div>
+      </form>
+      <p id="auth-error" class="text-xs text-rose-400 mt-3 hidden"></p>
+    </div>
+  </main>
+
+  <!-- Dashboard View -->
+  <main id="dashboard-view" class="hidden max-w-7xl w-full mx-auto px-4 py-6 space-y-6 flex-grow">
+
+    <!-- Top KPI Strip -->
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Tracked Products</p>
+        <p id="kpi-products" class="text-2xl font-bold mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Target Drops Hit</p>
+        <p id="kpi-drops" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Alerts Generated</p>
+        <p id="kpi-alerts" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Scheduler Reliability</p>
+        <p id="kpi-reliability" class="text-2xl font-bold text-indigo-400 mt-1">100%</p>
+      </div>
+    </div>
+
+    <!-- Main Grid: Product List + Chart & Gemini Insights -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Column: Add Product + Monitored List -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <h2 class="text-sm font-semibold mb-3">Track a New Product</h2>
+          <form onsubmit="addProduct(event)" class="space-y-2.5">
+            <input id="prod-name" type="text" required placeholder="Product Name (e.g., iPad Air M2)"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm" />
+            <div class="grid grid-cols-3 gap-2">
+              <input id="prod-source" type="text" value="DummyJSON Store" required placeholder="Source"
+                class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm" />
+              <input id="prod-ext-id" type="text" value="15" required placeholder="ID (1-194)"
+                class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm" />
+              <input id="prod-target" type="number" step="0.01" required placeholder="Target ($)"
+                class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm" />
+            </div>
+            <button type="submit"
+              class="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition">
+              + Add Product Monitor
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <h2 class="text-sm font-semibold mb-3">Monitored Products (Click to Inspect)</h2>
+          <div id="product-list" class="space-y-2 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Right Column: Chart.js + Gemini AI Explanation + Alerts -->
+      <div class="lg:col-span-7 space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <div class="flex items-start justify-between mb-3">
+            <div>
+              <h2 id="chart-title" class="text-base font-bold">Select a product to view price trend</h2>
+              <p id="chart-subtitle" class="text-xs text-slate-400">Historical price observations vs. target threshold</p>
+            </div>
+            <span id="status-pill" class="hidden text-xs px-2.5 py-1 rounded-full font-medium"></span>
+          </div>
+          <div class="h-64">
+            <canvas id="priceChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Gemini AI Insights Card -->
+        <div class="bg-slate-900 border border-indigo-500/30 rounded-xl p-5">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-semibold text-indigo-300">Gemini AI Price Trend Explanation</h3>
+            <span id="ai-badge" class="text-[11px] bg-indigo-950 text-indigo-300 border border-indigo-700/50 px-2 py-0.5 rounded">
+              gemini-3.5-flash-lite
+            </span>
+          </div>
+          <p id="ai-explanation" class="text-sm text-slate-300 leading-relaxed">
+            Select a product on the left to generate an AI trend analysis from its historical observations.
+          </p>
+        </div>
+
+        <!-- Recent Alerts Feed -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold mb-3">Triggered Price-Drop Alerts</h3>
+          <div id="alerts-list" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Developer Footer -->
+  <footer class="max-w-7xl w-full mx-auto px-4 py-5 mt-auto border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+    <p>Designed &amp; Engineered by <strong class="text-slate-200">Avi Prajapati</strong></p>
+    <div class="flex items-center gap-4">
+      <a href="https://github.com/Aviprajapati2006/" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-400 transition">
+        GitHub
+      </a>
+      <a href="https://www.linkedin.com/in/avikumarprajapati" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-400 transition">
+        LinkedIn
+      </a>
+    </div>
+  </footer>
+
+  <script>
+    let token = localStorage.getItem("pp_token") || "";
+    let authMode = "login";
+    let chartInstance = null;
+    let selectedProductId = null;
+
+    function authHeaders() {
+      return {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      };
+    }
+
+    async function demoLogin() {
+      const btn = document.getElementById("demo-btn");
+      btn.textContent = "Loading Demo Workspace...";
+      btn.disabled = true;
+      try {
+        const res = await fetch("/auth/demo-login", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Demo login failed");
+        token = data.access_token;
+        localStorage.setItem("pp_token", token);
+        await initDashboard();
+      } catch (err) {
+        showAuthError(err.message);
+      } finally {
+        btn.textContent = "1-Click Recruiter Demo Login (Pre-Loaded 10-Day Data)";
+        btn.disabled = false;
+      }
+    }
+
+    async function handleAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById("email-input").value;
+      const password = document.getElementById("password-input").value;
+      try {
+        if (authMode === "register") {
+          const regRes = await fetch("/auth/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password })
+          });
+          if (!regRes.ok) {
+            const errData = await regRes.json();
+            throw new Error(errData.detail || "Registration failed");
+          }
+        }
+        const form = new URLSearchParams();
+        form.append("username", email);
+        form.append("password", password);
+        const loginRes = await fetch("/auth/login", { method: "POST", body: form });
+        const loginData = await loginRes.json();
+        if (!loginRes.ok) throw new Error(loginData.detail || "Login failed");
+
+        token = loginData.access_token;
+        localStorage.setItem("pp_token", token);
+        await initDashboard();
+      } catch (err) {
+        showAuthError(err.message);
+      }
+    }
+
+    function showAuthError(msg) {
+      const el = document.getElementById("auth-error");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    function logout() {
+      token = "";
+      localStorage.removeItem("pp_token");
+      document.getElementById("dashboard-view").classList.add("hidden");
+      document.getElementById("nav-actions").classList.add("hidden");
+      document.getElementById("auth-view").classList.remove("hidden");
+    }
+
+    async function initDashboard() {
+      const meRes = await fetch("/auth/me", { headers: authHeaders() });
+      if (!meRes.ok) return logout();
+      const me = await meRes.json();
+
+      document.getElementById("user-badge").textContent = me.email;
+      document.getElementById("auth-view").classList.add("hidden");
+      document.getElementById("dashboard-view").classList.remove("hidden");
+      document.getElementById("nav-actions").classList.remove("hidden");
+
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      const [prodRes, alertRes, logRes] = await Promise.all([
+        fetch("/products/", { headers: authHeaders() }),
+        fetch("/alerts/", { headers: authHeaders() }),
+        fetch("/products/logs/recent", { headers: authHeaders() })
+      ]);
+
+      const products = await prodRes.json();
+      const alerts = await alertRes.json();
+      const logs = await logRes.json();
+
+      document.getElementById("kpi-products").textContent = products.length;
+      document.getElementById("kpi-drops").textContent = products.filter(p => p.current_price <= p.target_price).length;
+      document.getElementById("kpi-alerts").textContent = alerts.length;
+
+      if (logs.length > 0) {
+        const attempted = logs.reduce((s, l) => s + l.total_attempted, 0);
+        const success = logs.reduce((s, l) => s + l.success_count, 0);
+        const pct = attempted ? ((success / attempted) * 100).toFixed(1) : "100";
+        document.getElementById("kpi-reliability").textContent = `${pct}%`;
+      }
+
+      renderProducts(products);
+      renderAlerts(alerts);
+
+      if (products.length > 0) {
+        const targetId = selectedProductId && products.some(p => p.id === selectedProductId)
+          ? selectedProductId
+          : products[0].id;
+        await selectProduct(products.find(p => p.id === targetId));
+      }
+    }
+
+    function renderProducts(products) {
+      const container = document.getElementById("product-list");
+      container.innerHTML = products.map(p => {
+        const hit = p.current_price <= p.target_price;
+        return `
+          <div onclick='selectProduct(${JSON.stringify(p)})'
+            class="p-3 rounded-lg border cursor-pointer transition ${
+              selectedProductId === p.id
+                ? "bg-slate-800/90 border-indigo-500"
+                : "bg-slate-950/60 border-slate-800 hover:border-slate-700"
+            }">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <p class="text-sm font-medium text-slate-100">${p.name}</p>
+                <p class="text-[11px] text-slate-400">${p.source} • ID: ${p.external_id}</p>
+              </div>
+              <span class="text-xs px-2 py-0.5 rounded font-semibold ${
+                hit ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-300"
+              }">
+                $${p.current_price.toFixed(2)}
+              </span>
+            </div>
+            <div class="flex justify-between items-center mt-2 text-[11px] text-slate-400">
+              <span>Target: <strong class="text-slate-200">$${p.target_price.toFixed(2)}</strong></span>
+              <span>${hit ? "Target Reached" : "Monitoring"}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function selectProduct(product) {
+      selectedProductId = product.id;
+      document.getElementById("chart-title").textContent = product.name;
+      document.getElementById("chart-subtitle").textContent =
+        `Current: $${product.current_price.toFixed(2)} | Target: $${product.target_price.toFixed(2)} | Source: ${product.source}`;
+
+      const pill = document.getElementById("status-pill");
+      pill.classList.remove("hidden");
+      if (product.current_price <= product.target_price) {
+        pill.textContent = "Target Price Reached";
+        pill.className = "text-xs px-2.5 py-1 rounded-full font-medium bg-emerald-500/20 text-emerald-300";
+      } else {
+        pill.textContent = "Above Target";
+        pill.className = "text-xs px-2.5 py-1 rounded-full font-medium bg-amber-500/20 text-amber-300";
+      }
+
+      document.getElementById("ai-explanation").textContent = "Analyzing historical price observations with Gemini...";
+
+      const [histRes, aiRes] = await Promise.all([
+        fetch(`/products/${product.id}/history`, { headers: authHeaders() }),
+        fetch(`/products/${product.id}/insights`, { headers: authHeaders() })
+      ]);
+
+      const history = await histRes.json();
+      const aiData = await aiRes.json();
+
+      document.getElementById("ai-explanation").textContent = aiData.explanation;
+      document.getElementById("ai-badge").textContent = aiData.ai_powered ? "Gemini 3.5 Flash-Lite (Live)" : "Statistical Summary";
+
+      renderChart(history, product.target_price);
+    }
+
+    function renderChart(history, targetPrice) {
+      const ctx = document.getElementById("priceChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+
+      const labels = history.map(h => new Date(h.recorded_at).toLocaleDateString([], { month: "short", day: "numeric", hour: "2-digit" }));
+      const prices = history.map(h => h.price);
+      const targets = history.map(() => targetPrice);
+
+      chartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Observed Price ($)",
+              data: prices,
+              borderColor: "#6366f1",
+              backgroundColor: "rgba(99, 102, 241, 0.15)",
+              fill: true,
+              tension: 0.3,
+              pointRadius: 3
+            },
+            {
+              label: "Target Price ($)",
+              data: targets,
+              borderColor: "#10b981",
+              borderDash: [6, 6],
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1" } } },
+          scales: {
+            x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "#1e293b" } },
+            y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }
+          }
+        }
+      });
+    }
+
+    function renderAlerts(alerts) {
+      const container = document.getElementById("alerts-list");
+      if (alerts.length === 0) {
+        container.innerHTML = `<p class="text-slate-500">No price-drop alerts triggered yet.</p>`;
+        return;
+      }
+      container.innerHTML = alerts.map(a => `
+        <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2">
+          <div>
+            <span class="font-semibold text-emerald-400">${a.product_name}</span>
+            <span class="text-slate-400"> dropped to <strong>$${a.triggered_price.toFixed(2)}</strong> (Target: $${a.target_price.toFixed(2)})</span>
+          </div>
+          <span class="text-[11px] text-slate-500">${new Date(a.created_at).toLocaleString()}</span>
+        </div>
+      `).join("");
+    }
+
+    async function addProduct(e) {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById("prod-name").value,
+        source: document.getElementById("prod-source").value,
+        external_id: document.getElementById("prod-ext-id").value,
+        target_price: parseFloat(document.getElementById("prod-target").value)
+      };
+      const res = await fetch("/products/", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        document.getElementById("prod-name").value = "";
+        document.getElementById("prod-target").value = "";
+        await refreshAll();
+      }
+    }
+
+    async function triggerCollectNow() {
+      const btn = document.getElementById("collect-btn");
+      btn.textContent = "Collecting...";
+      btn.disabled = true;
+      await fetch("/products/collect-now", { method: "POST", headers: authHeaders() });
+      await refreshAll();
+      btn.textContent = "Run Price Collector Now";
+      btn.disabled = false;
+    }
+
+    if (token) initDashboard();
+  </script>
+</body>
+</html>

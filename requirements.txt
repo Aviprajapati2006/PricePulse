@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+sqlalchemy[asyncio]
+asyncpg
+alembic
+pydantic[email]
+pydantic-settings
+pyjwt
+passlib[bcrypt]
+bcrypt==4.0.1
+apscheduler
+httpx
+google-genai
+aiosmtplib
+jinja2
+python-multipart
